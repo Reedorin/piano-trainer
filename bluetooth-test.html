@@ -116,11 +116,25 @@
             lines.push('Looking up MIDI service…'); report();
             return server.getPrimaryService(MIDI_SERVICE);
           }).then(function (service) {
-            lines.push('MIDI service found.');
+            lines.push('MIDI service found. Listing its channels…'); report();
             stage = 'midi-characteristic';
-            return service.getCharacteristic(MIDI_CHARACTERISTIC);
+            return service.getCharacteristics().then(function (chars) {
+              if (!chars.length) {
+                throw new Error('Chrome sees no channels at all inside the MIDI service.');
+              }
+              lines.push('Channels Chrome can see: ' + chars.map(function (c) {
+                var p = c.properties;
+                var props = [p.notify && 'notify', p.write && 'write', p.writeWithoutResponse && 'writeNoResp', p.read && 'read'].filter(Boolean).join('/');
+                return c.uuid + ' (' + props + ')';
+              }).join(', ') + '.');
+              report();
+              var midi = chars.filter(function (c) { return c.uuid === MIDI_CHARACTERISTIC; })[0];
+              var chosen = midi || chars.filter(function (c) { return c.properties.notify; })[0] || chars[0];
+              lines.push('Using channel ' + chosen.uuid + (midi ? ' (the standard MIDI channel).' : ' (fallback — not the standard MIDI UUID).'));
+              report();
+              return chosen;
+            });
           }).then(function (characteristic) {
-            lines.push('MIDI characteristic found.');
             stage = 'notifications';
             return characteristic.startNotifications();
           }).then(function () {

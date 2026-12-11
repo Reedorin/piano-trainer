@@ -412,7 +412,12 @@
       }).then(function (service) {
         if (!service) return null;
         stage = "midi-characteristic";
-        return service.getCharacteristic(BLE_MIDI_CHARACTERISTIC);
+        return service.getCharacteristics().then(function (chars) {
+          var midi = chars.filter(function (c) { return c.uuid === BLE_MIDI_CHARACTERISTIC; })[0];
+          var chosen = midi || chars.filter(function (c) { return c.properties.notify; })[0] || chars[0];
+          if (!chosen) throw new Error("no-midi-characteristic");
+          return chosen;
+        });
       }).then(function (characteristic) {
         if (!characteristic) return null;
         stage = "notifications";
