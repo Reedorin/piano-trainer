@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Bluetooth Test</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #101014;
+        color: #f2f2f5;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        padding: 32px 24px;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      main { max-width: 720px; margin: 0 auto; }
+      p {
+        font-size: clamp(21px, 6vw, 26px);
+        line-height: 1.45;
+        margin: 0 0 28px;
+        overflow-wrap: break-word;
+      }
+      .value { font-weight: 700; }
+      .yes { color: #4ade80; }
+      .no { color: #f87171; }
+      button {
+        display: block;
+        width: 100%;
+        min-height: 64px;
+        margin: 8px 0 28px;
+        padding: 16px 24px;
+        font: inherit;
+        font-size: 26px;
+        font-weight: 700;
+        color: #101014;
+        background: #f2f2f5;
+        border: none;
+        border-radius: 14px;
+        cursor: pointer;
+      }
+      button:active { background: #c9c9d1; }
+      #connect-result { min-height: 1.45em; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>navigator.<wbr>bluetooth exists: <span class="value" id="exists">checking…</span></p>
+      <p>document.<wbr>permissionsPolicy.<wbr>allowsFeature('bluetooth'): <span class="value" id="policy">checking…</span></p>
+      <p>navigator.<wbr>bluetooth.<wbr>getAvailability(): <span class="value" id="availability">checking…</span></p>
+      <button type="button" id="connect">Try to connect</button>
+      <p id="connect-result" aria-live="polite"></p>
+    </main>
+    <script>
+      (function () {
+        var existsEl = document.getElementById('exists');
+        var policyEl = document.getElementById('policy');
+        var availabilityEl = document.getElementById('availability');
+        var resultEl = document.getElementById('connect-result');
+
+        function show(el, text, good) {
+          el.textContent = text;
+          el.className = 'value' + (good === true ? ' yes' : good === false ? ' no' : '');
+        }
+
+        var hasBluetooth = 'bluetooth' in navigator && !!navigator.bluetooth;
+        show(existsEl, String(hasBluetooth), hasBluetooth);
+
+        try {
+          if (document.permissionsPolicy && typeof document.permissionsPolicy.allowsFeature === 'function') {
+            var allowed = document.permissionsPolicy.allowsFeature('bluetooth');
+            show(policyEl, String(allowed), allowed);
+          } else {
+            show(policyEl, 'document.permissionsPolicy is not available in this browser', false);
+          }
+        } catch (err) {
+          show(policyEl, 'error: ' + err.name + ' — ' + err.message, false);
+        }
+
+        if (!hasBluetooth) {
+          show(availabilityEl, 'cannot run — navigator.bluetooth does not exist', false);
+        } else if (typeof navigator.bluetooth.getAvailability !== 'function') {
+          show(availabilityEl, 'getAvailability is not available in this browser', false);
+        } else {
+          navigator.bluetooth.getAvailability().then(function (available) {
+            show(availabilityEl, String(available), available);
+          }).catch(function (err) {
+            show(availabilityEl, 'error: ' + err.name + ' — ' + err.message, false);
+          });
+        }
+
+        document.getElementById('connect').addEventListener('click', function () {
+          if (!hasBluetooth) {
+            resultEl.textContent = 'Cannot connect — navigator.bluetooth does not exist in this browser.';
+            return;
+          }
+          resultEl.textContent = 'Opening device picker…';
+          navigator.bluetooth.requestDevice({ acceptAllDevices: true }).then(function (device) {
+            resultEl.textContent = 'Device chosen: ' + (device.name || '(no name)') + ' (id: ' + device.id + ')';
+          }).catch(function (err) {
+            resultEl.textContent = 'Error: ' + err.name + ' — ' + err.message;
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
