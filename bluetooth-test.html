@@ -96,11 +96,39 @@
             resultEl.textContent = 'Cannot connect — navigator.bluetooth does not exist in this browser.';
             return;
           }
-          resultEl.textContent = 'Opening device picker…';
-          navigator.bluetooth.requestDevice({ acceptAllDevices: true }).then(function (device) {
-            resultEl.textContent = 'Device chosen: ' + (device.name || '(no name)') + ' (id: ' + device.id + ')';
+          var MIDI_SERVICE = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
+          var MIDI_CHARACTERISTIC = '03b80e5b-ede8-4b33-a751-6ce34ec4c700';
+          var stage = 'picker';
+          var lines = ['Opening device picker…'];
+          function report() { resultEl.textContent = lines.join(' '); }
+          report();
+          navigator.bluetooth.requestDevice({
+            filters: [{ services: [MIDI_SERVICE] }],
+            optionalServices: [MIDI_SERVICE]
+          }).then(function (device) {
+            lines.push('Device chosen: ' + (device.name || '(no name)') + '.');
+            stage = 'gatt-connect';
+            lines.push('Connecting…'); report();
+            return device.gatt.connect();
+          }).then(function (server) {
+            lines.push('GATT connected.');
+            stage = 'midi-service';
+            lines.push('Looking up MIDI service…'); report();
+            return server.getPrimaryService(MIDI_SERVICE);
+          }).then(function (service) {
+            lines.push('MIDI service found.');
+            stage = 'midi-characteristic';
+            return service.getCharacteristic(MIDI_CHARACTERISTIC);
+          }).then(function (characteristic) {
+            lines.push('MIDI characteristic found.');
+            stage = 'notifications';
+            return characteristic.startNotifications();
+          }).then(function () {
+            lines.push('Notifications on — full Bluetooth MIDI connection works. Play a key; the UHost light should be solid blue.');
+            report();
           }).catch(function (err) {
-            resultEl.textContent = 'Error: ' + err.name + ' — ' + err.message;
+            lines.push('Stopped at stage "' + stage + '". Error: ' + err.name + ' — ' + err.message);
+            report();
           });
         });
       })();

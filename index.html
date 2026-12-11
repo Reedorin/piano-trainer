@@ -378,6 +378,7 @@
       }
       setConnInfo({ status: "connecting", error: null });
       var deviceRef = null;
+      var stage = "picker";
       bt.getAvailability().catch(function () { return true; }).then(function (available) {
         if (!available) {
           setConnInfo({
@@ -401,16 +402,20 @@
           });
         });
         if (!device.gatt) throw new Error("no-gatt");
+        stage = "gatt-connect";
         return device.gatt.connect();
       }).then(function (server) {
         if (!server) return null;
         bleServer = server;
+        stage = "midi-service";
         return server.getPrimaryService(BLE_MIDI_SERVICE);
       }).then(function (service) {
         if (!service) return null;
+        stage = "midi-characteristic";
         return service.getCharacteristic(BLE_MIDI_CHARACTERISTIC);
       }).then(function (characteristic) {
         if (!characteristic) return null;
+        stage = "notifications";
         return characteristic.startNotifications().then(function () {
           characteristic.addEventListener("characteristicvaluechanged", function (event) {
             var value = event.target.value;
@@ -425,10 +430,15 @@
       }).catch(function (err) {
         bleServer = null;
         var name = err && err.name ? err.name : "";
-        if (name === "NotFoundError") {
+        if (name === "NotFoundError" && stage === "picker") {
           setConnInfo({
             status: "disconnected",
             error: "No piano was picked. Tap Connect, and choose the WIDI UHost in the list. If nothing shows up: check the UHost is plugged into the piano's USB port, the piano is on, and Location is switched on — Android won't scan without it."
+          });
+        } else if (name === "NotFoundError") {
+          setConnInfo({
+            status: "disconnected",
+            error: "The WIDI UHost was picked, but Chrome couldn't finish the Bluetooth MIDI setup (stopped at: " + stage + "). The USB cable connection will still work for the lesson."
           });
         } else if (name === "SecurityError") {
           setConnInfo({
@@ -438,7 +448,7 @@
         } else {
           setConnInfo({
             status: "disconnected",
-            error: "Couldn't connect. Make sure the piano is on, the WIDI UHost is plugged into its USB port, and no other app is using the piano right now."
+            error: "Couldn't connect (stopped at: " + stage + (name ? ", " + name : "") + "). Make sure the piano is on, the WIDI UHost is plugged into its USB port, and no other app is using the piano right now."
           });
         }
       });
